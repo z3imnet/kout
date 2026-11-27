@@ -46,7 +46,8 @@ input{font:inherit}
 .arrow{width:62px;height:62px;border-radius:50%;background:var(--card2);display:grid;place-items:center;transition:transform .35s}
 .arrow svg{width:34px;height:34px}
 .timer{background:var(--card2);border-radius:12px;padding:5px 10px;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
-.dealer{font-size:13px;color:var(--text);max-width:110px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dealer{font-size:12px;color:var(--muted);max-width:110px;text-align:center;overflow:hidden;line-height:1.35}
+.dealer b{color:var(--text)}
 .rounds{flex:1;margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:22px;overflow-y:auto;min-height:120px;position:relative}
 .rrow{display:grid;grid-template-columns:1fr 1fr;position:relative}
 .rrow:active{background:var(--card2)}
@@ -121,6 +122,8 @@ input{font:inherit}
 .seg.mini{min-width:150px}
 .seg.mini button{padding:7px 8px;font-size:14px}
 .copy{text-align:center;font-size:11px;color:var(--muted);opacity:.7;margin-top:10px;direction:rtl}
+.plist>div{display:flex;flex-direction:column;gap:8px}
+.dealer b{font-size:15px}.dealer small{font-size:11px;color:var(--muted)}
 .note{font-size:12px;color:var(--muted);line-height:1.6;margin-top:10px}
 </style>
 </head>
@@ -195,10 +198,16 @@ input{font:inherit}
   <h2>الإعدادات<button class="x" data-close>✕</button></h2>
   <div class="lbl">أسماء الفريقين</div>
   <div class="row2"><input class="field" id="tn0" maxlength="14"><input class="field" id="tn1" maxlength="14"></div>
+  <div class="lbl">اللاعبون بترتيب التوزيع (٣ لكل فريق)</div>
+  <div class="row2 plist">
+    <div><input class="field" id="pa0" maxlength="12" placeholder="لاعب ١"><input class="field" id="pa1" maxlength="12" placeholder="لاعب ٢"><input class="field" id="pa2" maxlength="12" placeholder="لاعب ٣"></div>
+    <div><input class="field" id="pb0" maxlength="12" placeholder="لاعب ١"><input class="field" id="pb1" maxlength="12" placeholder="لاعب ٢"><input class="field" id="pb2" maxlength="12" placeholder="لاعب ٣"></div>
+  </div>
 
   <div class="lbl" style="font-size:15px;color:var(--text);font-weight:700;margin-top:20px">قوانين الحساب</div>
   <div class="rules">
     <div class="rl"><span>نقاط الفوز<small>0 = بدون حد</small></span><input class="field num" id="rTarget" inputmode="numeric"></div>
+    <div class="rl"><span>الكوت على الصفر<small>تنتهي إذا وصل فريق لها والثاني صفر · 0 = إيقاف</small></span><input class="field num" id="rKout" inputmode="numeric"></div>
     <div class="rl"><span>أقل طلب</span><div class="seg mini" id="segMin"><button data-v="5">٥</button><button data-v="6">٦</button><button data-v="7">٧</button></div></div>
     <div class="rl"><span>إذا جاب طلبه<small>ياخذ الطلب ×</small></span><div class="ctr" data-r="madeMult"><button data-d="-1">−</button><b></b><button data-d="1">+</button></div></div>
     <div class="rl"><span>إذا طاح<small>الخصم ياخذ الطلب ×</small></span><div class="ctr" data-r="failMult"><button data-d="-1">−</button><b></b><button data-d="1">+</button></div></div>
@@ -214,7 +223,7 @@ input{font:inherit}
   <div class="toggle"><span>اهتزاز عند الإدخال</span><button class="sw" id="swVib"></button></div>
   <button class="primary" id="setSave">حفظ</button>
   <button class="danger" id="setClear">مسح كل البيانات</button>
-  <div class="note">اضغط على اسم الفريق في الأعلى لتغييره مباشرة. السهم في المنتصف يشير إلى الفريق الأقل نقاط لأن عليه التوزيع، وعند التعادل اضغط عليه لتحديد من يوزّع. اضغط على أي جولة في القائمة لتعديلها أو حذفها.</div>
+  <div class="note">اضغط على اسم الفريق في الأعلى لتغييره مباشرة. السهم في المنتصف يشير إلى الفريق الأقل نقاط لأن عليه التوزيع، وعند التعادل اضغط عليه لتحديد الفريق. إذا كتبت أسماء اللاعبين يتناوب الثلاثة داخل كل فريق، والضغط على السهم ينقل الدور للاعب التالي. اضغط على أي جولة في القائمة لتعديلها أو حذفها.</div>
 </div></div>
 
 <!-- History sheet -->
@@ -243,7 +252,7 @@ const SEATS=6;
    bid 6-8: made -> buyer +bid ; failed -> other team +2*bid
    bid 9 (باون): made -> buyer wins the game instantly ; failed -> other team +18 */
 const BID_NAME={5:'٥',6:'٦',7:'٧',8:'٨',9:'باون'};
-const DEF_RULES={target:54,minBid:6,madeMult:1,failMult:2,bawnMode:'win',bawnPts:36,bawnFail:18};
+const DEF_RULES={target:54,koutZero:36,minBid:6,madeMult:1,failMult:2,bawnMode:'win',bawnPts:36,bawnFail:18};
 const RL=()=>({...DEF_RULES,...(S.settings.rules||{})});
 function calcRound(r,rules){
   const R=rules||RL(),pts=[0,0],B=r.buyer,O=1-B;
@@ -257,12 +266,17 @@ function calcRound(r,rules){
 window.calcRound=calcRound;
 
 /* ---------- State ---------- */
+function okPlayers(p){return Array.isArray(p)&&p.length===2&&Array.isArray(p[0]);}
 function blankGame(prev){
-  return {id:Date.now(),teams:prev?[...prev.teams]:['لنا','لهم'],players:prev?[...prev.players]:Array(SEATS).fill(''),
-    dealerStart:prev?((prev.dealerStart+prev.rounds.length)%SEATS):0,rounds:[],startedAt:Date.now(),endedAt:null,winner:null};
+  return {id:Date.now(),teams:prev?[...prev.teams]:['لنا','لهم'],
+    players:prev&&okPlayers(prev.players)?prev.players.map(a=>[...a]):[['','',''],['','','']],
+    dealCounts:prev&&prev.dealCounts?[...prev.dealCounts]:[0,0],
+    rounds:[],startedAt:Date.now(),endedAt:null,winner:null};
 }
 function load(){
-  try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.game)return s;}catch(e){}
+  try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.game){
+    if(!okPlayers(s.game.players))s.game.players=[['','',''],['','','']];
+    if(!s.game.dealCounts)s.game.dealCounts=[0,0];return s;}}catch(e){}
   return {settings:{rules:{...DEF_RULES},theme:'dark',wake:false,vib:true},game:blankGame(),history:[]};
 }
 let S=load();
@@ -275,6 +289,8 @@ function computeWinner(){
   for(const r of g.rounds){t=[t[0]+r.pts[0],t[1]+r.pts[1]];
     if(r.bawn) return r.winner;}
   if(T>0&&(t[0]>=T||t[1]>=T)&&t[0]!==t[1]) return t[0]>t[1]?0:1;
+  const K=RL().koutZero; // الكوت على الصفر
+  if(K>0){if(t[0]>=K&&t[1]===0)return 0;if(t[1]>=K&&t[0]===0)return 1;}
   return null;
 }
 
@@ -283,6 +299,8 @@ function vib(ms=12){if(S.settings.vib&&navigator.vibrate)navigator.vibrate(ms);}
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),1800);}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 /* التوزيع على الفريق الأقل نقاط؛ عند التعادل يُحدد يدوياً بالضغط على السهم */
+/* داخل الفريق: يتناوب اللاعبون الثلاثة كل مرة يوزّع فيها الفريق */
+function dealerName(t){const g=G(),list=g.players[t].map(x=>x.trim()).filter(Boolean);return list.length?list[g.dealCounts[t]%list.length]:'';}
 function dealerTeam(){const t=totals();if(t[0]<t[1])return 0;if(t[1]<t[0])return 1;return G().tieDealer||0;}
 function render(){
   const g=G(),t=totals(),T=RL().target;
@@ -295,7 +313,8 @@ function render(){
   // arrow: rotates 90° per deal. RTL: team0 on right.
   const d=dealerTeam();
   $('arrow').style.transform=`rotate(${d===0?0:180}deg)`;
-  $('dealer').textContent='التوزيع على '+g.teams[d];
+  const dn=dealerName(d);
+  $('dealer').innerHTML='التوزيع على<br><b>'+esc(dn||g.teams[d])+'</b>'+(dn?'<br><small>'+esc(g.teams[d])+'</small>':'');
   const box=$('rounds');
   if(!g.rounds.length){box.innerHTML='<div class="empty">أدخل نقاط الجولة واضغط «احسب»<br>أو اضغط «احسب» وهي فاضية لتختار الطلب وجاب/طاح</div>';}
   else box.innerHTML=g.rounds.map((r,i)=>{const c=r.calc,tag=t=>c&&c.buyer===t?`<small class="${c.made?'ok':'no'}">طلب ${BID_NAME[c.bid]} ${c.made?'✓':'✗'}</small>`:'';
@@ -315,8 +334,11 @@ setInterval(tick,1000);
 function addRound(round){
   const g=G(); if(g.winner!=null) return;
   if(!g.rounds.length) g.startedAt=Date.now();
+  round.dealer=dealerTeam(); g.dealCounts[round.dealer]++;
   g.rounds.push(round); afterChange(true);
 }
+function unDeal(r){if(r&&r.dealer!=null)G().dealCounts[r.dealer]=Math.max(0,G().dealCounts[r.dealer]-1);}
+function removeRound(i){const r=G().rounds.splice(i,1)[0];unDeal(r);}
 function afterChange(maybeWin){
   const g=G(); g.winner=computeWinner();
   if(g.winner!=null){g.endedAt=g.endedAt||Date.now(); if(maybeWin) showWin();}
@@ -326,7 +348,8 @@ function afterChange(maybeWin){
 function showWin(){
   const g=G(),t=totals();
   $('winName').textContent='فاز '+g.teams[g.winner];
-  $('winScore').textContent=`${t[0]} — ${t[1]}`;
+  const kout=t[1-g.winner]===0&&RL().koutZero>0;
+  $('winScore').textContent=`${t[0]} — ${t[1]}`+(kout?' · كوت على الصفر':'');
   open('ovWin'); vib([30,60,30]);
 }
 function archive(){
@@ -346,10 +369,11 @@ for(const i of [0,1]){const el=$('n'+i);
   el.addEventListener('focus',()=>el.select());
   el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();el.blur();}});
   el.addEventListener('blur',()=>{G().teams[i]=el.value.trim()||(i?'لهم':'لنا');save();render();});}
-$('bUndo').onclick=()=>{const g=G();if(!g.rounds.length){toast('لا توجد جولات');return;}g.rounds.pop();afterChange(false);toast('تم حذف آخر جولة');vib();};
+$('bUndo').onclick=()=>{const g=G();if(!g.rounds.length){toast('لا توجد جولات');return;}removeRound(g.rounds.length-1);afterChange(false);toast('تم حذف آخر جولة');vib();};
 $('bNew').onclick=()=>{const g=G();if(g.rounds.length&&g.winner==null&&!confirm('بدء صكة جديدة؟ ستُحفظ الحالية في السجل.'))return;archive();toast('صكة جديدة');};
 $('arrow').onclick=()=>{const t=totals();
-  if(t[0]!==t[1]){toast('التوزيع على الفريق الأقل نقاط');return;}
+  if(t[0]!==t[1]){const d=dealerTeam();if(!dealerName(d)){toast('التوزيع على الفريق الأقل نقاط');return;}
+    G().dealCounts[d]++;save();render();toast('التوزيع على '+dealerName(d));vib();return;}
   G().tieDealer=1-(G().tieDealer||0);save();render();vib();};
 $('rounds').onclick=e=>{const row=e.target.closest('.rrow');if(!row)return;const i=+row.dataset.i,r=G().rounds[i];
   if(r.calc) openCalc(i); else openEdit(i);};
@@ -366,7 +390,7 @@ function openEdit(i){editIdx=i;const r=G().rounds[i],g=G();
   $('editTitle').textContent='تعديل الجولة '+(i+1);$('el0').textContent=g.teams[0];$('el1').textContent=g.teams[1];
   $('e0').value=r.pts[0];$('e1').value=r.pts[1];open('ovEdit');}
 $('editSave').onclick=()=>{const r=G().rounds[editIdx];r.pts=[parseInt($('e0').value,10)||0,parseInt($('e1').value,10)||0];close('ovEdit');afterChange(true);};
-$('editDel').onclick=()=>{G().rounds.splice(editIdx,1);close('ovEdit');afterChange(false);toast('تم الحذف');};
+$('editDel').onclick=()=>{removeRound(editIdx);close('ovEdit');afterChange(false);toast('تم الحذف');};
 
 /* kout round sheet */
 let C=null,calcIdx=null;
@@ -392,26 +416,27 @@ function commit(made){
   C.made=made;const res=calcRound(C);
   const round={pts:res.pts,calc:{...C},bawn:res.bawn,winner:res.winner};
   close('ovCalc');
-  if(calcIdx!=null){G().rounds[calcIdx]=round;afterChange(true);}else addRound(round);
+  if(calcIdx!=null){round.dealer=G().rounds[calcIdx].dealer;G().rounds[calcIdx]=round;afterChange(true);}else addRound(round);
   vib();
 }
 $('bMade').onclick=()=>commit(true);
 $('bFail').onclick=()=>commit(false);
 $('bCalc').onclick=()=>openCalc();
-$('calcDel').onclick=()=>{G().rounds.splice(calcIdx,1);close('ovCalc');afterChange(false);toast('تم الحذف');};
+$('calcDel').onclick=()=>{removeRound(calcIdx);close('ovCalc');afterChange(false);toast('تم الحذف');};
 
 /* win */
 $('winNew').onclick=()=>{close('ovWin');archive();};
-$('winUndo').onclick=()=>{close('ovWin');G().rounds.pop();afterChange(false);};
+$('winUndo').onclick=()=>{close('ovWin');removeRound(G().rounds.length-1);afterChange(false);};
 
 /* settings */
 let tmpSet;
 $('bSettings').onclick=()=>{const g=G();tmpSet={...S.settings,rules:RL()};fillRules();
   $('tn0').value=g.teams[0];$('tn1').value=g.teams[1];
+  for(let i=0;i<3;i++){$('pa'+i).value=g.players[0][i]||'';$('pb'+i).value=g.players[1][i]||'';}
   seg('segTheme',tmpSet.theme);
   $('swWake').classList.toggle('on',!!tmpSet.wake);$('swVib').classList.toggle('on',!!tmpSet.vib);open('ovSet');};
 function fillRules(){const r=tmpSet.rules;
-  $('rTarget').value=r.target;$('rBawnPts').value=r.bawnPts;$('rBawnFail').value=r.bawnFail;
+  $('rTarget').value=r.target;$('rKout').value=r.koutZero;$('rBawnPts').value=r.bawnPts;$('rBawnFail').value=r.bawnFail;
   seg('segMin',r.minBid);seg('segBawn',r.bawnMode);$('rowBawnPts').style.display=r.bawnMode==='pts'?'flex':'none';
   document.querySelectorAll('.rules .ctr').forEach(c=>c.querySelector('b').textContent='×'+r[c.dataset.r]);}
 seg('segMin',undefined,v=>tmpSet.rules.minBid=+v);
@@ -425,7 +450,8 @@ $('swWake').onclick=()=>{tmpSet.wake=!tmpSet.wake;$('swWake').classList.toggle('
 $('swVib').onclick=()=>{tmpSet.vib=!tmpSet.vib;$('swVib').classList.toggle('on',tmpSet.vib);};
 $('setSave').onclick=()=>{const g=G();
   g.teams=[$('tn0').value.trim()||'لنا',$('tn1').value.trim()||'لهم'];
-  const r=tmpSet.rules;r.target=num('rTarget',54);r.bawnPts=num('rBawnPts',36);r.bawnFail=num('rBawnFail',18);
+  g.players=[[0,1,2].map(i=>$('pa'+i).value.trim()),[0,1,2].map(i=>$('pb'+i).value.trim())];
+  const r=tmpSet.rules;r.target=num('rTarget',54);r.koutZero=num('rKout',36);r.bawnPts=num('rBawnPts',36);r.bawnFail=num('rBawnFail',18);
   S.settings=tmpSet;close('ovSet');afterChange(false);wake();};
 $('setClear').onclick=()=>{if(!confirm('مسح كل الصكات والسجل؟'))return;localStorage.removeItem(KEY);S=load();close('ovSet');render();tick();};
 
