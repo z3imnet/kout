@@ -126,6 +126,8 @@ input{font:inherit}
 .dealer b{font-size:15px}.dealer small{font-size:11px;color:var(--muted)}
 .pass{width:100%;margin-top:10px;padding:12px;border-radius:14px;background:var(--card2);font-size:16px;font-weight:700}
 .pass small{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:3px}
+.truck{display:none;font-size:30px;font-weight:900;color:var(--lose);margin:4px 0 2px;animation:shake .5s 3}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
 .note{font-size:12px;color:var(--muted);line-height:1.6;margin-top:10px}
 </style>
 </head>
@@ -216,7 +218,8 @@ input{font:inherit}
     <div class="rl"><span>إذا طاح<small>الخصم ياخذ الطلب ×</small></span><div class="ctr" data-r="failMult"><button data-d="-1">−</button><b></b><button data-d="1">+</button></div></div>
     <div class="rl"><span>الباون إذا جابه</span><div class="seg mini" id="segBawn"><button data-v="win">فوز مباشر</button><button data-v="pts">نقاط</button></div></div>
     <div class="rl" id="rowBawnPts"><span>نقاط الباون إذا جابه</span><input class="field num" id="rBawnPts" inputmode="numeric"></div>
-    <div class="rl"><span>الباون إذا طاح<small>نقاط للخصم</small></span><input class="field num" id="rBawnFail" inputmode="numeric"></div>
+    <div class="rl"><span>الباون إذا طاح</span><div class="seg mini" id="segBawnFail"><button data-v="lose">خسارة الصكة</button><button data-v="pts">نقاط</button></div></div>
+    <div class="rl" id="rowBawnFail"><span>نقاط الخصم إذا طاح الباون</span><input class="field num" id="rBawnFail" inputmode="numeric"></div>
     <div class="rl"><span>إذا الموزّع ما شرى<small>نقاط للفريق الثاني</small></span><div class="seg mini" id="segPass"><button data-v="min">أقل طلب</button><button data-v="one">١</button></div></div>
   </div>
   <button class="danger" id="rReset" style="color:var(--text)">استرجاع القوانين الافتراضية</button>
@@ -243,7 +246,7 @@ input{font:inherit}
 
 <!-- Win sheet -->
 <div class="ov" id="ovWin"><div class="sheet">
-  <div class="winbox"><div class="cup">🏆</div><h3 id="winName"></h3><div class="fs" id="winScore"></div></div>
+  <div class="winbox"><div class="cup" id="winCup">🏆</div><div class="truck" id="winTruck">انقلبت الشاحنة!</div><h3 id="winName"></h3><div class="fs" id="winScore"></div></div>
   <button class="primary" id="winNew">صكة جديدة</button>
   <button class="danger" id="winGroup">مشاركة وتغيير المجموعة</button>
   <button class="danger" id="winUndo" style="color:var(--text)">تراجع عن آخر جولة</button>
@@ -261,13 +264,14 @@ const SEATS=6;
    bid 6-8: made -> buyer +bid ; failed -> other team +2*bid
    bid 9 (باون): made -> buyer wins the game instantly ; failed -> other team +18 */
 const BID_NAME={5:'٥',6:'٦',7:'٧',8:'٨',9:'باون'};
-const DEF_RULES={target:54,koutZero:36,minBid:6,madeMult:1,failMult:2,bawnMode:'win',bawnPts:36,bawnFail:18,dealerPass:'min'};
+const DEF_RULES={target:54,koutZero:36,minBid:6,madeMult:1,failMult:2,bawnMode:'win',bawnPts:36,bawnFail:18,bawnFailMode:'lose',dealerPass:'min'};
 const RL=()=>({...DEF_RULES,...(S.settings.rules||{})});
 function calcRound(r,rules){
   const R=rules||RL(),pts=[0,0],B=r.buyer,O=1-B;
   if(r.pass){const w=1-r.dealer;pts[w]=R.dealerPass==='one'?1:R.minBid;return {pts,winner:w,bawn:false};} // الموزّع ما شرى
   if(r.bid===9){
     if(r.made){ if(R.bawnMode==='win') return {pts,winner:B,bawn:true}; pts[B]=R.bawnPts; return {pts,winner:B,bawn:false}; }
+    if(R.bawnFailMode!=='pts') return {pts,winner:O,bawn:true}; // طاح الباون = خسارة الصكة
     pts[O]=R.bawnFail; return {pts,winner:O,bawn:false};
   }
   if(r.made){ pts[B]=r.bid*R.madeMult; return {pts,winner:B,bawn:false}; }
@@ -296,7 +300,9 @@ const G=()=>S.game;
 function totals(){return G().rounds.reduce((t,r)=>[t[0]+r.pts[0],t[1]+r.pts[1]],[0,0]);}
 function computeWinner(){
   const g=G(),T=RL().target;let t=[0,0];
-  for(const r of g.rounds){t=[t[0]+r.pts[0],t[1]+r.pts[1]];
+  for(const r of g.rounds){
+    if(r.bawn){r.pts=[0,0];if(T>0)r.pts[r.winner]=Math.max(0,T-t[r.winner]);}
+    t=[t[0]+r.pts[0],t[1]+r.pts[1]];
     if(r.bawn) return r.winner;}
   if(T>0&&(t[0]>=T||t[1]>=T)&&t[0]!==t[1]) return t[0]>t[1]?0:1;
   const K=RL().koutZero; // الكوت على الصفر
@@ -357,14 +363,18 @@ function afterChange(maybeWin){
 }
 function showWin(){
   const g=G(),t=totals();
-  $('winName').textContent='فاز '+g.teams[g.winner];
-  const kout=t[1-g.winner]===0&&RL().koutZero>0;
-  $('winScore').textContent=`${t[0]} — ${t[1]}`+(kout?' · كوت على الصفر':'');
+  const last=g.rounds[g.rounds.length-1],c=last&&last.calc;
+  const truck=last&&last.bawn&&c&&c.made, bawnFail=last&&last.bawn&&c&&!c.made;
+  $('winCup').textContent=truck?'🚚💥':'🏆';
+  $('winTruck').style.display=truck?'block':'none';
+  $('winName').textContent='فاز '+g.teams[g.winner]+(truck?' بالباون':'');
+  const kout=!last?.bawn&&t[1-g.winner]===0&&RL().koutZero>0;
+  $('winScore').textContent=`${t[0]} — ${t[1]}`+(kout?' · كوت على الصفر':bawnFail?' · طاح الباون':'');
   open('ovWin'); vib([30,60,30]);
 }
 /* ---------- المجموعة: صكات الجلسة الحالية، وتنتقل للسجل عند تغيير المجموعة ---------- */
 function ensureSession(){if(!S.session)S.session={startedAt:Date.now(),games:[]};return S.session;}
-function gameSummary(){const g=G();return {id:g.id,teams:[...g.teams],totals:totals(),winner:g.winner,startedAt:g.startedAt,endedAt:g.endedAt||Date.now(),rounds:g.rounds.length};}
+function gameSummary(){const g=G(),L=g.rounds[g.rounds.length-1];return {id:g.id,teams:[...g.teams],totals:totals(),winner:g.winner,truck:!!(L&&L.bawn&&L.calc&&L.calc.made),startedAt:g.startedAt,endedAt:g.endedAt||Date.now(),rounds:g.rounds.length};}
 function archive(){
   const g=G();
   if(g.rounds.length) ensureSession().games.push(gameSummary());
@@ -383,7 +393,7 @@ function groupText(){
   const g=G(),games=sessionGames(),w=tally(games),t=totals();
   const who=i=>{const p=g.players[i].filter(Boolean);return p.length?` (${p.join('، ')})`:'';};
   let s=`نتيجة الكوت 🃏\n${g.teams[0]}${who(0)}: ${w[0]} فوز\n${g.teams[1]}${who(1)}: ${w[1]} فوز`;
-  if(games.length) s+='\n\nالصكات:\n'+games.map((x,i)=>`${i+1}) ${x.teams[0]} ${x.totals[0]} — ${x.totals[1]} ${x.teams[1]}`+(x.winner!=null?` 🏆 ${x.teams[x.winner]}`:'')).join('\n');
+  if(games.length) s+='\n\nالصكات:\n'+games.map((x,i)=>`${i+1}) ${x.teams[0]} ${x.totals[0]} — ${x.totals[1]} ${x.teams[1]}`+(x.winner!=null?` 🏆 ${x.teams[x.winner]}`:'')+(x.truck?' 🚚 انقلبت الشاحنة!':'')).join('\n');
   if(g.rounds.length&&g.winner==null) s+=`\n\nالصكة الحالية: ${g.teams[0]} ${t[0]} — ${t[1]} ${g.teams[1]}`;
   return s;
 }
@@ -430,7 +440,7 @@ function updatePreview(){
   const m=calcRound({...C,made:true}),f=calcRound({...C,made:false});
   const d=passDealer(),pv=calcRound({pass:true,dealer:d}).pts[1-d];
   $('passInfo').textContent=`+${pv} لـ${g.teams[1-d]}`;
-  $('pvMsg').innerHTML=(m.bawn?`جاب الباون: <b>${esc(B)} يفوز بالصكة</b>`:`جاب: <b>+${m.pts[C.buyer]} لـ${esc(B)}</b>`)+`<br>طاح: <b>+${f.pts[1-C.buyer]} لـ${esc(O)}</b>`;
+  $('pvMsg').innerHTML=(m.bawn?`جاب الباون: <b>${esc(B)} يفوز بالصكة</b>`:`جاب: <b>+${m.pts[C.buyer]} لـ${esc(B)}</b>`)+(f.bawn?`<br>طاح: <b>${esc(O)} يفوز بالصكة</b>`:`<br>طاح: <b>+${f.pts[1-C.buyer]} لـ${esc(O)}</b>`);
 }
 function passDealer(){const r=calcIdx!=null?G().rounds[calcIdx]:null;return r&&r.dealer!=null?r.dealer:dealerTeam();}
 function buildBids(){const R=RL();let h='';for(let b=R.minBid;b<=8;b++)h+=`<button data-v="${b}">${BID_NAME[b]}</button>`;$('segBid').innerHTML=h+'<button data-v="9">باون</button>';}
@@ -473,10 +483,11 @@ $('bSettings').onclick=()=>{const g=G();tmpSet={...S.settings,rules:RL()};fillRu
   $('swWake').classList.toggle('on',!!tmpSet.wake);$('swVib').classList.toggle('on',!!tmpSet.vib);open('ovSet');};
 function fillRules(){const r=tmpSet.rules;
   $('rTarget').value=r.target;$('rKout').value=r.koutZero;$('rBawnPts').value=r.bawnPts;$('rBawnFail').value=r.bawnFail;
-  seg('segMin',r.minBid);seg('segPass',r.dealerPass);seg('segBawn',r.bawnMode);$('rowBawnPts').style.display=r.bawnMode==='pts'?'flex':'none';
+  seg('segMin',r.minBid);seg('segPass',r.dealerPass);seg('segBawn',r.bawnMode);seg('segBawnFail',r.bawnFailMode);$('rowBawnFail').style.display=r.bawnFailMode==='pts'?'flex':'none';$('rowBawnPts').style.display=r.bawnMode==='pts'?'flex':'none';
   document.querySelectorAll('.rules .ctr').forEach(c=>c.querySelector('b').textContent='×'+r[c.dataset.r]);}
 seg('segMin',undefined,v=>tmpSet.rules.minBid=+v);
 seg('segBawn',undefined,v=>{tmpSet.rules.bawnMode=v;fillRules();});
+seg('segBawnFail',undefined,v=>{tmpSet.rules.bawnFailMode=v;fillRules();});
 seg('segPass',undefined,v=>tmpSet.rules.dealerPass=v);
 document.querySelectorAll('.rules .ctr').forEach(c=>c.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=c.dataset.r;
   tmpSet.rules[k]=Math.max(1,Math.min(5,tmpSet.rules[k]+(+b.dataset.d)));fillRules();vib(8);});
