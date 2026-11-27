@@ -134,7 +134,7 @@ input{font:inherit}
   <button class="tbtn" id="bNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 3v5"/></svg>صكة جديدة</button>
   <button class="tbtn" id="bUndo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14c2-5 10-7 15-2"/><path d="M19 7v5h-5"/></svg>إعادة آخر جولة</button>
   <span class="spacer"></span>
-  <button class="tbtn" id="bHistory" aria-label="السجل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+  <button class="tbtn" id="bHistory" aria-label="المجموعة والسجل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
 </div>
 
 <div class="score">
@@ -228,8 +228,12 @@ input{font:inherit}
 
 <!-- History sheet -->
 <div class="ov" id="ovHist"><div class="sheet">
-  <h2>السجل<button class="x" data-close>✕</button></h2>
+  <h2>المجموعة الحالية<button class="x" data-close>✕</button></h2>
   <div class="stats" id="stats"></div>
+  <div class="list" id="groupList"></div>
+  <button class="primary" id="gShare">مشاركة نتيجة المجموعة</button>
+  <button class="danger" id="gChange">تغيير المجموعة</button>
+  <div class="lbl" style="font-size:15px;color:var(--text);font-weight:700;margin-top:22px">السجل — المجموعات السابقة</div>
   <div class="list" id="histList"></div>
 </div></div>
 
@@ -237,6 +241,7 @@ input{font:inherit}
 <div class="ov" id="ovWin"><div class="sheet">
   <div class="winbox"><div class="cup">🏆</div><h3 id="winName"></h3><div class="fs" id="winScore"></div></div>
   <button class="primary" id="winNew">صكة جديدة</button>
+  <button class="danger" id="winGroup">مشاركة وتغيير المجموعة</button>
   <button class="danger" id="winUndo" style="color:var(--text)">تراجع عن آخر جولة</button>
 </div></div>
 
@@ -352,12 +357,33 @@ function showWin(){
   $('winScore').textContent=`${t[0]} — ${t[1]}`+(kout?' · كوت على الصفر':'');
   open('ovWin'); vib([30,60,30]);
 }
+/* ---------- المجموعة: صكات الجلسة الحالية، وتنتقل للسجل عند تغيير المجموعة ---------- */
+function ensureSession(){if(!S.session)S.session={startedAt:Date.now(),games:[]};return S.session;}
+function gameSummary(){const g=G();return {id:g.id,teams:[...g.teams],totals:totals(),winner:g.winner,startedAt:g.startedAt,endedAt:g.endedAt||Date.now(),rounds:g.rounds.length};}
 function archive(){
   const g=G();
-  if(g.rounds.length){S.history.unshift({id:g.id,teams:[...g.teams],totals:totals(),winner:g.winner,startedAt:g.startedAt,endedAt:g.endedAt||Date.now(),rounds:g.rounds.length});
-    S.history=S.history.slice(0,200);}
+  if(g.rounds.length) ensureSession().games.push(gameSummary());
   S.game=blankGame(g); save(); render(); tick();
 }
+function sessionGames(){const g=G(),list=[...ensureSession().games];if(g.winner!=null&&g.rounds.length)list.push(gameSummary());return list;}
+function tally(games){const w=[0,0];games.forEach(x=>{if(x.winner!=null)w[x.winner]++;});return w;}
+function changeGroup(){
+  const g=G(),ses=ensureSession();
+  if(g.rounds.length) ses.games.push(gameSummary());
+  if(ses.games.length){S.history.unshift({group:true,startedAt:ses.startedAt,endedAt:Date.now(),games:ses.games,teams:[...g.teams],players:g.players.map(a=>[...a])});S.history=S.history.slice(0,100);}
+  S.session={startedAt:Date.now(),games:[]};
+  S.game=blankGame(); save(); render(); tick();
+}
+function groupText(){
+  const g=G(),games=sessionGames(),w=tally(games),t=totals();
+  const who=i=>{const p=g.players[i].filter(Boolean);return p.length?` (${p.join('، ')})`:'';};
+  let s=`نتيجة الكوت 🃏\n${g.teams[0]}${who(0)}: ${w[0]} فوز\n${g.teams[1]}${who(1)}: ${w[1]} فوز`;
+  if(games.length) s+='\n\nالصكات:\n'+games.map((x,i)=>`${i+1}) ${x.teams[0]} ${x.totals[0]} — ${x.totals[1]} ${x.teams[1]}`+(x.winner!=null?` 🏆 ${x.teams[x.winner]}`:'')).join('\n');
+  if(g.rounds.length&&g.winner==null) s+=`\n\nالصكة الحالية: ${g.teams[0]} ${t[0]} — ${t[1]} ${g.teams[1]}`;
+  return s;
+}
+async function shareGroup(){const text=groupText();
+  try{if(navigator.share){await navigator.share({text});return true;}await navigator.clipboard.writeText(text);toast('تم نسخ النتيجة');return true;}catch(e){return false;}}
 
 $('bAdd').onclick=()=>{
   const a=parseInt($('i0').value,10)||0,b=parseInt($('i1').value,10)||0;
@@ -370,7 +396,7 @@ for(const i of [0,1]){const el=$('n'+i);
   el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();el.blur();}});
   el.addEventListener('blur',()=>{G().teams[i]=el.value.trim()||(i?'لهم':'لنا');save();render();});}
 $('bUndo').onclick=()=>{const g=G();if(!g.rounds.length){toast('لا توجد جولات');return;}removeRound(g.rounds.length-1);afterChange(false);toast('تم حذف آخر جولة');vib();};
-$('bNew').onclick=()=>{const g=G();if(g.rounds.length&&g.winner==null&&!confirm('بدء صكة جديدة؟ ستُحفظ الحالية في السجل.'))return;archive();toast('صكة جديدة');};
+$('bNew').onclick=()=>{const g=G();if(g.rounds.length&&g.winner==null&&!confirm('بدء صكة جديدة؟ ستُحفظ الحالية ضمن المجموعة.'))return;archive();toast('صكة جديدة');};
 $('arrow').onclick=()=>{const t=totals();
   if(t[0]!==t[1]){const d=dealerTeam();if(!dealerName(d)){toast('التوزيع على الفريق الأقل نقاط');return;}
     G().dealCounts[d]++;save();render();toast('التوزيع على '+dealerName(d));vib();return;}
@@ -455,22 +481,35 @@ $('setSave').onclick=()=>{const g=G();
   S.settings=tmpSet;close('ovSet');afterChange(false);wake();};
 $('setClear').onclick=()=>{if(!confirm('مسح كل الصكات والسجل؟'))return;localStorage.removeItem(KEY);S=load();close('ovSet');render();tick();};
 
-/* history */
-$('bHistory').onclick=()=>{
-  const h=S.history; const wins={};
-  h.forEach(x=>{if(x.winner!=null){const n=x.teams[x.winner];wins[n]=(wins[n]||0)+1;}});
-  const top=Object.entries(wins).sort((a,b)=>b[1]-a[1]).slice(0,2);
-  $('stats').innerHTML=`<div class="stat"><b>${h.length}</b>صكة</div>`+(top.length?top.map(([n,c])=>`<div class="stat"><b>${c}</b>فوز ${esc(n)}</div>`).join('').slice(0):'<div class="stat"><b>0</b>فوز</div>');
-  $('histList').innerHTML=h.length?h.map(x=>{const d=new Date(x.endedAt),mins=Math.round((x.endedAt-x.startedAt)/60000);
-    return `<div class="item"><div>${esc(x.teams[0])} × ${esc(x.teams[1])}<small>${d.toLocaleDateString('ar-OM')} · ${x.rounds} جولة · ${mins} د</small></div>
-    <div class="score2"><span class="${x.winner===0?'w':''}">${x.totals[0]}</span> — <span class="${x.winner===1?'w':''}">${x.totals[1]}</span></div></div>`;}).join(''):'<div class="note" style="text-align:center">ما فيه صكات محفوظة بعد</div>';
-  open('ovHist');
-};
+/* group + history */
+function itemHTML(x){const d=new Date(x.endedAt),mins=Math.round((x.endedAt-x.startedAt)/60000);
+  return `<div class="item"><div>${esc(x.teams[0])} × ${esc(x.teams[1])}<small>${d.toLocaleDateString('ar-OM')} · ${x.rounds} جولة · ${mins} د</small></div>
+  <div class="score2"><span class="${x.winner===0?'w':''}">${x.totals[0]}</span> — <span class="${x.winner===1?'w':''}">${x.totals[1]}</span></div></div>`;}
+function renderHist(){
+  const g=G(),games=sessionGames(),w=tally(games);
+  $('stats').innerHTML=`<div class="stat"><b>${w[0]}</b>فوز ${esc(g.teams[0])}</div><div class="stat"><b>${w[1]}</b>فوز ${esc(g.teams[1])}</div>`;
+  $('groupList').innerHTML=games.length?games.map(itemHTML).join(''):'<div class="note" style="text-align:center">ما خلصت أي صكة في هذه المجموعة بعد</div>';
+  const h=S.history;
+  $('histList').innerHTML=h.length?h.map(x=>{
+    if(!x.group) return itemHTML(x);
+    const t=tally(x.games),d=new Date(x.endedAt);
+    const who=i=>{const p=(x.players&&x.players[i]||[]).filter(Boolean);return p.length?p.join('، '):x.teams[i];};
+    return `<div class="item"><div>${esc(who(0))}<br>× ${esc(who(1))}<small>${d.toLocaleDateString('ar-OM')} · ${x.games.length} صكة</small></div>
+    <div class="score2"><span class="${t[0]>t[1]?'w':''}">${t[0]}</span> — <span class="${t[1]>t[0]?'w':''}">${t[1]}</span></div></div>`;}).join(''):'<div class="note" style="text-align:center">ما فيه مجموعات محفوظة بعد</div>';
+}
+$('bHistory').onclick=()=>{renderHist();open('ovHist');};
+$('gShare').onclick=()=>shareGroup();
+async function askChange(share){
+  if(share) await shareGroup(); // المشاركة أولاً عشان يسمح بها المتصفح
+  if(!confirm('تغيير المجموعة؟ ستنتقل نتائج هذه المجموعة إلى السجل وتبدأ مجموعة جديدة من الصفر.'))return;
+  changeGroup();close('ovHist');close('ovWin');toast('مجموعة جديدة — أدخل الأسماء');
+  setTimeout(()=>$('bSettings').click(),400);
+}
+$('gChange').onclick=()=>askChange(false);
+$('winGroup').onclick=()=>askChange(true);
 
-/* share */
-$('bShare').onclick=async()=>{const g=G(),t=totals();
-  const text=`نتيجة الكوت\n${g.teams[0]}: ${t[0]}\n${g.teams[1]}: ${t[1]}\nعدد الجولات: ${g.rounds.length}`+(g.winner!=null?`\n🏆 الفائز: ${g.teams[g.winner]}`:'');
-  try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);toast('تم النسخ');}}catch(e){}};
+/* share (main button): نتيجة المجموعة كاملة */
+$('bShare').onclick=()=>shareGroup();
 
 /* wake lock */
 let lock=null;
