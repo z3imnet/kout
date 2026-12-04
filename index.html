@@ -128,6 +128,15 @@ input{font:inherit}
 .pass small{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:3px}
 .truck{display:none;font-size:30px;font-weight:900;color:var(--lose);margin:4px 0 2px;animation:shake .5s 3}
 @keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
+.pgrid{display:none;grid-template-columns:1fr 1fr;gap:8px}
+.pgrid .col{display:flex;flex-direction:column;gap:6px}
+.pgrid .th{font-size:12px;color:var(--muted);text-align:center}
+.pgrid button{background:var(--card2);border-radius:12px;padding:11px 6px;font-size:16px;font-weight:600;border:2px solid transparent}
+.pgrid button.on{background:var(--bg);border-color:var(--accent)}
+.pstats{width:100%;border-collapse:collapse;font-size:14px;margin-top:4px}
+.pstats th{font-size:12px;color:var(--muted);font-weight:500;padding:6px 2px}
+.pstats td{text-align:center;padding:9px 2px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.pstats td:first-child,.pstats th:first-child{text-align:right}
 .note{font-size:12px;color:var(--muted);line-height:1.6;margin-top:10px}
 </style>
 </head>
@@ -176,6 +185,7 @@ input{font:inherit}
   <h2><span id="calcTitle">جولة جديدة</span><button class="x" data-close>✕</button></h2>
   <div class="lbl">المشتري</div>
   <div class="seg" id="segBuyer"><button data-v="0" class="on">لنا</button><button data-v="1">لهم</button></div>
+  <div class="pgrid" id="buyerPlayers"></div>
   <div class="lbl">الطلب</div>
   <div class="seg bids" id="segBid"></div>
   <div class="preview"><div class="msg" id="pvMsg"></div></div>
@@ -238,6 +248,7 @@ input{font:inherit}
   <h2>المجموعة الحالية<button class="x" data-close>✕</button></h2>
   <div class="stats" id="stats"></div>
   <div class="list" id="groupList"></div>
+  <div id="pStatsBox"></div>
   <button class="primary" id="gShare">مشاركة نتيجة المجموعة</button>
   <button class="danger" id="gChange">تغيير المجموعة</button>
   <div class="lbl" style="font-size:15px;color:var(--text);font-weight:700;margin-top:22px">السجل — المجموعات السابقة</div>
@@ -333,7 +344,7 @@ function render(){
   $('dealer').innerHTML='التوزيع على<br><b>'+esc(dn||g.teams[d])+'</b>'+(dn?'<br><small>'+esc(g.teams[d])+'</small>':'');
   const box=$('rounds');
   if(!g.rounds.length){box.innerHTML='<div class="empty">أدخل نقاط الجولة واضغط «احسب»<br>أو اضغط «احسب» وهي فاضية لتختار الطلب وجاب/طاح</div>';}
-  else box.innerHTML=g.rounds.map((r,i)=>{const c=r.calc,tag=t=>c&&c.pass?(t===1-c.dealer?'<small>الموزّع ما شرى</small>':''):c&&c.buyer===t?`<small class="${c.made?'ok':'no'}">طلب ${BID_NAME[c.bid]} ${c.made?'✓':'✗'}</small>`:'';
+  else box.innerHTML=g.rounds.map((r,i)=>{const c=r.calc,tag=t=>c&&c.pass?(t===1-c.dealer?'<small>الموزّع ما شرى</small>':''):c&&c.buyer===t?`<small class="${c.made?'ok':'no'}">${c.pname?esc(c.pname):'طلب'} ${BID_NAME[c.bid]} ${c.made?'✓':'✗'}</small>`:'';
     return `<div class="rrow" data-i="${i}"><div>${r.pts[0]}${tag(0)}</div><div>${r.pts[1]}${tag(1)}</div></div>`;}).join('');
   box.scrollTop=box.scrollHeight;
   $('bAdd').disabled=g.winner!=null;
@@ -374,7 +385,13 @@ function showWin(){
 }
 /* ---------- المجموعة: صكات الجلسة الحالية، وتنتقل للسجل عند تغيير المجموعة ---------- */
 function ensureSession(){if(!S.session)S.session={startedAt:Date.now(),games:[]};return S.session;}
-function gameSummary(){const g=G(),L=g.rounds[g.rounds.length-1];return {id:g.id,teams:[...g.teams],totals:totals(),winner:g.winner,truck:!!(L&&L.bawn&&L.calc&&!L.calc.made),startedAt:g.startedAt,endedAt:g.endedAt||Date.now(),rounds:g.rounds.length};}
+/* إحصائيات الشراء لكل لاعب */
+function roundStats(rounds){const st={};rounds.forEach(r=>{const c=r.calc;if(!c||c.pass||!c.pname)return;
+  const x=st[c.pname]||(st[c.pname]={buys:0,made:0,fail:0,bawn:0});x.buys++;c.made?x.made++:x.fail++;if(c.bid===9)x.bawn++;});return st;}
+function mergeStats(list){const o={};list.forEach(st=>Object.entries(st||{}).forEach(([n,x])=>{const y=o[n]||(o[n]={buys:0,made:0,fail:0,bawn:0});for(const k in y)y[k]+=x[k]||0;}));return o;}
+function sessionStats(){return mergeStats([...ensureSession().games.map(x=>x.stats),roundStats(G().rounds)]);}
+function sortedStats(){return Object.entries(sessionStats()).sort((a,b)=>b[1].buys-a[1].buys);}
+function gameSummary(){const g=G(),L=g.rounds[g.rounds.length-1];return {id:g.id,teams:[...g.teams],totals:totals(),winner:g.winner,truck:!!(L&&L.bawn&&L.calc&&!L.calc.made),stats:roundStats(g.rounds),startedAt:g.startedAt,endedAt:g.endedAt||Date.now(),rounds:g.rounds.length};}
 function archive(){
   const g=G();
   if(g.rounds.length) ensureSession().games.push(gameSummary());
@@ -395,6 +412,8 @@ function groupText(){
   let s=`نتيجة الكوت 🃏\n${g.teams[0]}${who(0)}: ${w[0]} فوز\n${g.teams[1]}${who(1)}: ${w[1]} فوز`;
   if(games.length) s+='\n\nالصكات:\n'+games.map((x,i)=>`${i+1}) ${x.teams[0]} ${x.totals[0]} — ${x.totals[1]} ${x.teams[1]}`+(x.winner!=null?` 🏆 ${x.teams[x.winner]}`:'')+(x.truck?' 🚚 انقلبت الشاحنة!':'')).join('\n');
   if(g.rounds.length&&g.winner==null) s+=`\n\nالصكة الحالية: ${g.teams[0]} ${t[0]} — ${t[1]} ${g.teams[1]}`;
+  const ps=sortedStats();
+  if(ps.length) s+='\n\nالشراء:\n'+ps.map(([n,x])=>`${n}: ${x.buys} شراء (جاب ${x.made}، طاح ${x.fail})`+(x.bawn?`، باون ${x.bawn}`:'')).join('\n');
   return s;
 }
 async function shareGroup(){const text=groupText();
@@ -442,6 +461,16 @@ function updatePreview(){
   $('passInfo').textContent=`+${pv} لـ${g.teams[1-d]}`;
   $('pvMsg').innerHTML=(m.bawn?`جاب الباون: <b>${esc(B)} يفوز بالصكة</b>`:`جاب: <b>+${m.pts[C.buyer]} لـ${esc(B)}</b>`)+(f.bawn?`<br>طاح: <b>${esc(O)} يفوز بالصكة</b>`:`<br>طاح: <b>+${f.pts[1-C.buyer]} لـ${esc(O)}</b>`);
 }
+function hasNames(){return G().players.some(t=>t.some(x=>x&&x.trim()));}
+function renderBuyers(){
+  const g=G(),on=hasNames();
+  $('segBuyer').style.display=on?'none':'flex';$('buyerPlayers').style.display=on?'grid':'none';
+  if(!on)return;
+  $('buyerPlayers').innerHTML=[0,1].map(t=>`<div class="col"><div class="th">${esc(g.teams[t])}</div>`+
+    g.players[t].map((n,i)=>n&&n.trim()?`<button data-t="${t}" data-i="${i}" class="${C.pt===t&&C.pi===i?'on':''}">${esc(n.trim())}</button>`:'').join('')+'</div>').join('');
+}
+$('buyerPlayers').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  C.pt=+b.dataset.t;C.pi=+b.dataset.i;C.buyer=C.pt;C.pname=G().players[C.pt][C.pi].trim();renderBuyers();updatePreview();vib(8);};
 function passDealer(){const r=calcIdx!=null?G().rounds[calcIdx]:null;return r&&r.dealer!=null?r.dealer:dealerTeam();}
 function buildBids(){const R=RL();let h='';for(let b=R.minBid;b<=8;b++)h+=`<button data-v="${b}">${BID_NAME[b]}</button>`;$('segBid').innerHTML=h+'<button data-v="9">باون</button>';}
 function openCalc(i){
@@ -452,11 +481,14 @@ function openCalc(i){
   $('calcTitle').textContent=i!=null?'تعديل الجولة '+(i+1):'جولة جديدة';
   $('calcDel').style.display=i!=null?'block':'none';
   $('segBuyer').children[0].textContent=g.teams[0];$('segBuyer').children[1].textContent=g.teams[1];
-  seg('segBuyer',C.buyer);seg('segBid',C.bid);updatePreview();open('ovCalc');
+  if(i==null||!g.rounds[i].calc||g.rounds[i].calc.pass){delete C.pt;delete C.pi;delete C.pname;}
+  seg('segBuyer',C.buyer);seg('segBid',C.bid);renderBuyers();updatePreview();open('ovCalc');
 }
-seg('segBuyer',undefined,v=>{C.buyer=+v;updatePreview();});
+seg('segBuyer',undefined,v=>{C.buyer=+v;delete C.pname;updatePreview();});
 seg('segBid',undefined,v=>{C.bid=+v;updatePreview();});
 function commit(made,pass){
+  if(!pass&&hasNames()&&C.pname==null){toast('اختر مين اشترى');return;}
+  if(pass){delete C.pt;delete C.pi;delete C.pname;}
   C.made=made;C.pass=!!pass;if(pass)C.dealer=passDealer();else delete C.dealer;
   const res=calcRound(C);
   const round={pts:res.pts,calc:{...C},bawn:res.bawn,winner:res.winner};
@@ -510,6 +542,10 @@ function itemHTML(x){const d=new Date(x.endedAt),mins=Math.round((x.endedAt-x.st
 function renderHist(){
   const g=G(),games=sessionGames(),w=tally(games);
   $('stats').innerHTML=`<div class="stat"><b>${w[0]}</b>فوز ${esc(g.teams[0])}</div><div class="stat"><b>${w[1]}</b>فوز ${esc(g.teams[1])}</div>`;
+  const ps=sortedStats();
+  $('pStatsBox').innerHTML=ps.length?`<div class="lbl" style="font-size:15px;color:var(--text);font-weight:700;margin-top:16px">إحصائيات الشراء</div>
+    <table class="pstats"><tr><th>اللاعب</th><th>اشترى</th><th>جاب</th><th>طاح</th><th>باون</th></tr>`+
+    ps.map(([n,x])=>`<tr><td>${esc(n)}</td><td><b>${x.buys}</b></td><td class="w">${x.made}</td><td style="color:var(--lose)">${x.fail}</td><td>${x.bawn}</td></tr>`).join('')+'</table>':'';
   $('groupList').innerHTML=games.length?games.map(itemHTML).join(''):'<div class="note" style="text-align:center">ما خلصت أي صكة في هذه المجموعة بعد</div>';
   const h=S.history;
   $('histList').innerHTML=h.length?h.map(x=>{
