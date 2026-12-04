@@ -364,17 +364,17 @@ function afterChange(maybeWin){
 function showWin(){
   const g=G(),t=totals();
   const last=g.rounds[g.rounds.length-1],c=last&&last.calc;
-  const truck=last&&last.bawn&&c&&c.made, bawnFail=last&&last.bawn&&c&&!c.made;
+  const truck=last&&last.bawn&&c&&!c.made;
   $('winCup').textContent=truck?'🚚💥':'🏆';
   $('winTruck').style.display=truck?'block':'none';
-  $('winName').textContent='فاز '+g.teams[g.winner]+(truck?' بالباون':'');
+  $('winName').textContent='فاز '+g.teams[g.winner];
   const kout=!last?.bawn&&t[1-g.winner]===0&&RL().koutZero>0;
-  $('winScore').textContent=`${t[0]} — ${t[1]}`+(kout?' · كوت على الصفر':bawnFail?' · طاح الباون':'');
+  $('winScore').textContent=`${t[0]} — ${t[1]}`+(kout?' · كوت على الصفر':truck?' · طاح باون '+g.teams[1-g.winner]:last&&last.bawn?' · بالباون':'');
   open('ovWin'); vib([30,60,30]);
 }
 /* ---------- المجموعة: صكات الجلسة الحالية، وتنتقل للسجل عند تغيير المجموعة ---------- */
 function ensureSession(){if(!S.session)S.session={startedAt:Date.now(),games:[]};return S.session;}
-function gameSummary(){const g=G(),L=g.rounds[g.rounds.length-1];return {id:g.id,teams:[...g.teams],totals:totals(),winner:g.winner,truck:!!(L&&L.bawn&&L.calc&&L.calc.made),startedAt:g.startedAt,endedAt:g.endedAt||Date.now(),rounds:g.rounds.length};}
+function gameSummary(){const g=G(),L=g.rounds[g.rounds.length-1];return {id:g.id,teams:[...g.teams],totals:totals(),winner:g.winner,truck:!!(L&&L.bawn&&L.calc&&!L.calc.made),startedAt:g.startedAt,endedAt:g.endedAt||Date.now(),rounds:g.rounds.length};}
 function archive(){
   const g=G();
   if(g.rounds.length) ensureSession().games.push(gameSummary());
